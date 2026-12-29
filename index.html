@@ -9,8 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Sumo">
-    <title>Sumo</title>
+    <meta name="apple-mobile-web-app-title" content="どすこい場所">
+    <title>つっぱれ！どすこい場所</title>
     <style>
       html, body {
         margin: 0; padding: 0; width: 100%; height: 100%;
@@ -29,7 +29,6 @@
         color: #fff5db; font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
         font-weight: bold; text-align: center; background: #1a120c;
       }
-      #loading .title { font-size: 7vmin; margin-bottom: 4vmin; color: #ff6b4a; text-shadow: 0 0.6vmin 0 #402112; }
       #loading .bar { width: 60vmin; height: 3vmin; border-radius: 2vmin; background: #402112; overflow: hidden; }
       #loading #fill { width: 0; height: 100%; background: #e0a82e; }
       #loading .note { margin-top: 3vmin; font-size: 3.4vmin; opacity: 0.8; }
@@ -42,7 +41,6 @@
   <body>
     <canvas id="unity-canvas" tabindex="-1"></canvas>
     <div id="loading" class="overlay">
-      <div class="title">Sumo</div>
       <div class="bar"><div id="fill"></div></div>
       <div class="note" id="loading-note">よみこみちゅう…</div>
     </div>
@@ -92,9 +90,9 @@
       var buildUrl = "Build";
       var config = {
         arguments: [],
-        dataUrl: buildUrl + "/ddb4f57a76dfcef34b161c846edf57fd.data.unityweb",
+        dataUrl: buildUrl + "/dcbe764b32d4d5f3426b5f32815f4925.data.unityweb",
         frameworkUrl: buildUrl + "/d25ba467e7a56ff6ad92506c6c01d2e2.framework.js.unityweb",
-        codeUrl: buildUrl + "/2de0ddf0740879e77a584d13805043aa.wasm.unityweb",
+        codeUrl: buildUrl + "/c923fcc4fb3df81402b27ca4ed0d119a.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "Octkey",
         productName: "Sumo",
@@ -105,7 +103,7 @@
       };
 
       var script = document.createElement("script");
-      script.src = buildUrl + "/49d1b7b5089ccb7effefa7c173e0aa42.loader.js";
+      script.src = buildUrl + "/13518f408674a804f102dd061bda6332.loader.js";
       script.onload = function () {
         var fill = document.querySelector("#fill");
         createUnityInstance(canvas, config, function (progress) {
