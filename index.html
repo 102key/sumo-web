@@ -86,6 +86,16 @@
       <div>よこむきに してね</div>
     </div>
     <script>
+      // ブラウザが自分で差し込むスクリプト（iPhone の Chrome の共有ボタンなど）のエラーは、中身のない「Script error.」になる。
+      // ゲームとは関係ないので、Unity のエラーのダイアログを出さないよう、Unity より先に受け取って止める
+      window.addEventListener("error", function (e) {
+        if (/^Script error\.?$/.test(e.message || "") && !e.filename) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          console.warn("[Sumo] ブラウザ側のスクリプトのエラーを無視しました");
+        }
+      }, true);
+
       var canvas = document.querySelector("#unity-canvas");
 
       // ブラウザの操作で、ゲームのタッチがじゃまされないように
@@ -204,7 +214,7 @@
       var buildUrl = "Build";
       var config = {
         arguments: [],
-        dataUrl: buildUrl + "/80d1b79d1064cd0dd2a8d00fd6ac9620.data.unityweb",
+        dataUrl: buildUrl + "/f7e82fb21801fd4ccfc0784af06c259e.data.unityweb",
         frameworkUrl: buildUrl + "/5e4e7f6dde3909855681e63ebda3a1a3.framework.js.unityweb",
         codeUrl: buildUrl + "/2da8fd455460961f29253c1d242e6420.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
