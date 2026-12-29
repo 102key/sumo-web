@@ -66,7 +66,7 @@
     <canvas id="unity-canvas" tabindex="-1"></canvas>
     <div id="safe-probe"></div>
     <button id="fs-button" type="button">⛶ ぜんがめん</button>
-    <div id="ios-hint">きょうゆう <span style="font-size:1.2em">⬆︎</span> →「ホーム画面に追加」で ぜんがめんで あそべるよ</div>
+    <div id="ios-hint">きょうゆうメニューの「ホーム画面に追加」から ひらくと、ぜんがめんで あそべるよ</div>
     <div id="loading" class="overlay">
       <div class="bar"><div id="fill"></div></div>
       <div class="note" id="loading-note">よみこみちゅう…</div>
@@ -96,7 +96,9 @@
         || window.matchMedia("(display-mode: fullscreen)").matches
         || window.matchMedia("(display-mode: standalone)").matches;
       var root = document.documentElement;
-      var canFullscreen = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+      // iPhone は、関数はあってもページの全画面はできない（fullscreenEnabled が false）
+      var canFullscreen = !!((root.requestFullscreen && document.fullscreenEnabled)
+        || (root.webkitRequestFullscreen && document.webkitFullscreenEnabled));
       function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
       function goFullscreen() {
         if (standalone || isFullscreen() || !canFullscreen) return;
@@ -139,26 +141,41 @@
 
       // ゲームは横長（16:9 以上）が前提。ウィンドウがそれより縦長なら、16:9 に保って上下を黒い帯にする
       // （PC の縦長ウィンドウで、画面の端の文字が切れないように。スマホの横向きは画面いっぱい）
-      // スマホのセーフエリア（ノッチ・角の丸み・ホームバー）の内側にだけ描く。外側は背景の色
       var MIN_ASPECT = 16 / 9;
-      var safeProbe = document.querySelector("#safe-probe");
-      function safeInsets() {
-        var cs = getComputedStyle(safeProbe);
-        return {
-          top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0,
-          bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0,
-        };
-      }
       function layoutCanvas() {
-        var inset = safeInsets();
-        var w = Math.max(1, window.innerWidth - inset.left - inset.right);
-        var h = Math.max(1, window.innerHeight - inset.top - inset.bottom);
+        var w = window.innerWidth, h = window.innerHeight;
         var ch = Math.min(h, Math.floor(w / MIN_ASPECT));
-        canvas.style.left = Math.floor(inset.left) + "px";
-        canvas.style.width = Math.floor(w) + "px";
+        canvas.style.width = w + "px";
         canvas.style.height = ch + "px";
-        canvas.style.top = Math.floor(inset.top + (h - ch) / 2) + "px";
+        canvas.style.top = Math.floor((h - ch) / 2) + "px";
       }
+
+      // スマホのセーフエリア（ノッチ・角の丸み・ホームバー）が、ゲームの画面の端から何割かかっているか。
+      // ゲーム（SumoSafeArea.jslib）が読んで、ボタンやランダムタッチの的をその内側に収める。絵は画面いっぱいのまま。
+      // 確認用: URL に ?safe=左,上,右,下（px）を付けると、その幅があるものとして扱う
+      var safeProbe = document.querySelector("#safe-probe");
+      var safeOverride = (function () {
+        var m = /[?&]safe=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(location.search);
+        return m ? { left: +m[1], top: +m[2], right: +m[3], bottom: +m[4] } : null;
+      })();
+      window.sumoSafeInsets = function () {
+        var px = safeOverride;
+        if (!px) {
+          var cs = getComputedStyle(safeProbe);
+          px = { top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0,
+                 bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0 };
+        }
+        var r = canvas.getBoundingClientRect();
+        var W = window.innerWidth, H = window.innerHeight;
+        if (r.width <= 0 || r.height <= 0) return { left: 0, top: 0, right: 0, bottom: 0 };
+        // 画面の端からの幅を、ゲームの画面（上下に帯があるときはその内側）の端からの割合にする
+        return {
+          left: Math.max(0, px.left - r.left) / r.width,
+          right: Math.max(0, px.right - (W - r.right)) / r.width,
+          top: Math.max(0, px.top - r.top) / r.height,
+          bottom: Math.max(0, px.bottom - (H - r.bottom)) / r.height,
+        };
+      };
       window.addEventListener("resize", layoutCanvas);
       window.addEventListener("orientationchange", function () { setTimeout(layoutCanvas, 300); });
       layoutCanvas();
@@ -166,9 +183,9 @@
       var buildUrl = "Build";
       var config = {
         arguments: [],
-        dataUrl: buildUrl + "/219c97a9362554450b3e1dab5ae8dcc9.data.unityweb",
-        frameworkUrl: buildUrl + "/d25ba467e7a56ff6ad92506c6c01d2e2.framework.js.unityweb",
-        codeUrl: buildUrl + "/643eea92bc554456a38dce57f3da74eb.wasm.unityweb",
+        dataUrl: buildUrl + "/0a5f6c0546ebd1fc3654f6423803dd4e.data.unityweb",
+        frameworkUrl: buildUrl + "/ea7e388432c55a75de70807f9cc6d15c.framework.js.unityweb",
+        codeUrl: buildUrl + "/ecdb8ea79d529002270b9ebbb0877e9e.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "Octkey",
         productName: "Sumo",
@@ -179,7 +196,7 @@
       };
 
       var script = document.createElement("script");
-      script.src = buildUrl + "/61150d100a7dd23d8fd1ee3669e42fc1.loader.js";
+      script.src = buildUrl + "/8154c6371c6ad1822ab15205bbcf71ba.loader.js";
       script.onload = function () {
         var fill = document.querySelector("#fill");
         createUnityInstance(canvas, config, function (progress) {
