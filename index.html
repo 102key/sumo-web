@@ -10,6 +10,10 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="どすこい場所">
+    <!-- ホーム画面に追加したときのアイコンと、全画面で開く設定 -->
+    <link rel="apple-touch-icon" href="icon-180.png">
+    <link rel="icon" type="image/png" href="icon-192.png">
+    <link rel="manifest" href="manifest.webmanifest">
     <title>つっぱれ！どすこい場所</title>
     <style>
       html, body {
@@ -36,10 +40,33 @@
       #rotate { display: none; z-index: 10; font-size: 7vmin; }
       #rotate .icon { font-size: 22vmin; margin-bottom: 4vmin; }
       @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
+      /* セーフエリア（ノッチ・角の丸み・ホームバー）の幅を読むための、見えない箱 */
+      #safe-probe {
+        position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      }
+      /* PC: 全画面にするボタン（左上。全画面の間は出さない） */
+      #fs-button {
+        position: fixed; left: 10px; top: 10px; z-index: 5; display: none;
+        padding: 6px 12px; border: 2px solid #402112; border-radius: 10px;
+        background: rgba(255, 245, 219, 0.85); color: #402112; cursor: pointer;
+        font: bold 15px "Hiragino Maru Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+      }
+      #fs-button:hover { background: #fff5db; }
+      /* iPhone の Safari: ホーム画面に追加すると全画面になる、という案内 */
+      #ios-hint {
+        position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 5; display: none;
+        padding: 8px 16px; border-radius: 12px; background: rgba(64, 33, 18, 0.92); color: #fff5db;
+        font: bold 14px "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif; text-align: center;
+        white-space: nowrap; transition: opacity 0.4s;
+      }
     </style>
   </head>
   <body>
     <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="safe-probe"></div>
+    <button id="fs-button" type="button">⛶ ぜんがめん</button>
+    <div id="ios-hint">きょうゆう <span style="font-size:1.2em">⬆︎</span> →「ホーム画面に追加」で ぜんがめんで あそべるよ</div>
     <div id="loading" class="overlay">
       <div class="bar"><div id="fill"></div></div>
       <div class="note" id="loading-note">よみこみちゅう…</div>
@@ -63,25 +90,74 @@
         lastTouchEnd = now;
       }, { passive: false });
 
-      // Android の Chrome などでは、最初にさわったときに全画面にして、横向きに固定する（できない端末では何もしない）
+      // ---- 全画面 ----
+      // ホーム画面から開いた（もう全画面）か
+      var standalone = navigator.standalone === true
+        || window.matchMedia("(display-mode: fullscreen)").matches
+        || window.matchMedia("(display-mode: standalone)").matches;
+      var root = document.documentElement;
+      var canFullscreen = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+      function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
       function goFullscreen() {
-        var el = document.documentElement;
-        if (document.fullscreenElement || !el.requestFullscreen) return;
-        el.requestFullscreen({ navigationUI: "hide" }).then(function () {
+        if (standalone || isFullscreen() || !canFullscreen) return;
+        var p = root.requestFullscreen ? root.requestFullscreen({ navigationUI: "hide" }) : root.webkitRequestFullscreen();
+        Promise.resolve(p).then(function () {
+          // 横向きに固定する（できない端末では何もしない）
           if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {});
         }).catch(function () {});
       }
-      if (/Android/i.test(navigator.userAgent)) document.addEventListener("pointerup", goFullscreen);
+      var touchDevice = window.matchMedia("(pointer: coarse)").matches;
+      var fsButton = document.querySelector("#fs-button");
+      if (touchDevice) {
+        // スマホ・タブレット（Android、iPad）: 最初にさわったときに全画面にする
+        if (canFullscreen) document.addEventListener("pointerup", goFullscreen);
+      } else if (canFullscreen) {
+        // PC: ボタンで全画面に（Esc でもどる）
+        fsButton.addEventListener("click", function (e) { e.stopPropagation(); goFullscreen(); canvas.focus(); });
+        fsButton.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+        var updateFsButton = function () { fsButton.style.display = isFullscreen() ? "none" : "block"; };
+        document.addEventListener("fullscreenchange", updateFsButton);
+        document.addEventListener("webkitfullscreenchange", updateFsButton);
+        updateFsButton();
+      }
+      // iPhone の Safari はページの全画面ができない。ホーム画面に追加すると全画面で開けるので、案内を出す（一度消したら出さない）
+      var iosHint = document.querySelector("#ios-hint");
+      var HINT_KEY = "sumo.iosHintSeen";
+      function showIosHint() {
+        if (standalone || canFullscreen || !/iPhone|iPod/i.test(navigator.userAgent)) return;
+        try { if (localStorage.getItem(HINT_KEY)) return; } catch (e) {}
+        iosHint.style.display = "block";
+        var hide = function () {
+          iosHint.style.opacity = "0";
+          setTimeout(function () { iosHint.style.display = "none"; }, 400);
+          try { localStorage.setItem(HINT_KEY, "1"); } catch (e) {}
+          document.removeEventListener("pointerdown", hide);
+        };
+        document.addEventListener("pointerdown", hide);
+        setTimeout(hide, 10000);
+      }
 
       // ゲームは横長（16:9 以上）が前提。ウィンドウがそれより縦長なら、16:9 に保って上下を黒い帯にする
       // （PC の縦長ウィンドウで、画面の端の文字が切れないように。スマホの横向きは画面いっぱい）
+      // スマホのセーフエリア（ノッチ・角の丸み・ホームバー）の内側にだけ描く。外側は背景の色
       var MIN_ASPECT = 16 / 9;
+      var safeProbe = document.querySelector("#safe-probe");
+      function safeInsets() {
+        var cs = getComputedStyle(safeProbe);
+        return {
+          top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0,
+          bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0,
+        };
+      }
       function layoutCanvas() {
-        var w = window.innerWidth, h = window.innerHeight;
+        var inset = safeInsets();
+        var w = Math.max(1, window.innerWidth - inset.left - inset.right);
+        var h = Math.max(1, window.innerHeight - inset.top - inset.bottom);
         var ch = Math.min(h, Math.floor(w / MIN_ASPECT));
-        canvas.style.width = w + "px";
+        canvas.style.left = Math.floor(inset.left) + "px";
+        canvas.style.width = Math.floor(w) + "px";
         canvas.style.height = ch + "px";
-        canvas.style.top = Math.floor((h - ch) / 2) + "px";
+        canvas.style.top = Math.floor(inset.top + (h - ch) / 2) + "px";
       }
       window.addEventListener("resize", layoutCanvas);
       window.addEventListener("orientationchange", function () { setTimeout(layoutCanvas, 300); });
@@ -90,7 +166,7 @@
       var buildUrl = "Build";
       var config = {
         arguments: [],
-        dataUrl: buildUrl + "/1e3b6064f68b4f33e9710929e9628357.data.unityweb",
+        dataUrl: buildUrl + "/219c97a9362554450b3e1dab5ae8dcc9.data.unityweb",
         frameworkUrl: buildUrl + "/d25ba467e7a56ff6ad92506c6c01d2e2.framework.js.unityweb",
         codeUrl: buildUrl + "/643eea92bc554456a38dce57f3da74eb.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
@@ -112,6 +188,7 @@
           window.unityInstance = unityInstance;
           document.querySelector("#loading").remove();
           canvas.focus();
+          showIosHint();
         }).catch(function (message) {
           document.querySelector("#loading-note").textContent = "よみこめませんでした: " + message;
         });
