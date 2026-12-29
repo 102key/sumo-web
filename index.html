@@ -45,20 +45,25 @@
         position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
         padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
       }
-      /* PC: 全画面にするボタン（左上。全画面の間は出さない） */
+      /* 全画面にするボタン（タイトル画面の左上、セーフエリアの内側。全画面の間とホーム画面から開いたときは出さない） */
       #fs-button {
-        position: fixed; left: 10px; top: 10px; z-index: 5; display: none;
-        padding: 6px 12px; border: 2px solid #402112; border-radius: 10px;
-        background: rgba(255, 245, 219, 0.85); color: #402112; cursor: pointer;
-        font: bold 15px "Hiragino Maru Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+        position: fixed; z-index: 5; display: none;
+        left: calc(env(safe-area-inset-left) + 12px); top: calc(env(safe-area-inset-top) + 12px);
+        padding: 8px 14px; border: 2px solid #402112; border-radius: 12px;
+        background: rgba(255, 245, 219, 0.9); color: #402112; cursor: pointer;
+        font: bold 16px "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+        touch-action: manipulation;
       }
       #fs-button:hover { background: #fff5db; }
-      /* iPhone の Safari: ホーム画面に追加すると全画面になる、という案内 */
-      #ios-hint {
-        position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 5; display: none;
-        padding: 8px 16px; border-radius: 12px; background: rgba(64, 33, 18, 0.92); color: #fff5db;
-        font: bold 14px "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif; text-align: center;
-        white-space: nowrap; transition: opacity 0.4s;
+      /* 全画面にできないとき（iPhone など）の案内 */
+      #fs-help { display: none; z-index: 20; background: rgba(26, 18, 12, 0.88); }
+      #fs-help .box {
+        max-width: 80vw; padding: 20px 28px; border: 3px solid #402112; border-radius: 16px;
+        background: #fff5db; color: #402112; font-size: 17px; line-height: 1.7;
+      }
+      #fs-help button {
+        margin-top: 14px; padding: 8px 28px; border: 2px solid #402112; border-radius: 12px;
+        background: #c8372d; color: #fff5db; font: inherit; cursor: pointer;
       }
     </style>
   </head>
@@ -66,7 +71,12 @@
     <canvas id="unity-canvas" tabindex="-1"></canvas>
     <div id="safe-probe"></div>
     <button id="fs-button" type="button">⛶ ぜんがめん</button>
-    <div id="ios-hint">きょうゆうメニューの「ホーム画面に追加」から ひらくと、ぜんがめんで あそべるよ</div>
+    <div id="fs-help" class="overlay">
+      <div class="box">
+        <div id="fs-help-text"></div>
+        <button id="fs-help-close" type="button">とじる</button>
+      </div>
+    </div>
     <div id="loading" class="overlay">
       <div class="bar"><div id="fill"></div></div>
       <div class="note" id="loading-note">よみこみちゅう…</div>
@@ -109,35 +119,46 @@
         }).catch(function () {});
       }
       var touchDevice = window.matchMedia("(pointer: coarse)").matches;
+      var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+        || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      // Android・iPad: 最初にさわったときにも全画面にする
+      if (touchDevice && canFullscreen) document.addEventListener("pointerup", goFullscreen);
+
+      // 全画面ボタン。タイトル画面のあいだだけ出す（ゲームが window.sumoSetTitle で知らせる）
       var fsButton = document.querySelector("#fs-button");
-      if (touchDevice) {
-        // スマホ・タブレット（Android、iPad）: 最初にさわったときに全画面にする
-        if (canFullscreen) document.addEventListener("pointerup", goFullscreen);
-      } else if (canFullscreen) {
-        // PC: ボタンで全画面に（Esc でもどる）
-        fsButton.addEventListener("click", function (e) { e.stopPropagation(); goFullscreen(); canvas.focus(); });
-        fsButton.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
-        var updateFsButton = function () { fsButton.style.display = isFullscreen() ? "none" : "block"; };
-        document.addEventListener("fullscreenchange", updateFsButton);
-        document.addEventListener("webkitfullscreenchange", updateFsButton);
-        updateFsButton();
+      var fsHelp = document.querySelector("#fs-help");
+      var titleShown = false;
+      function updateFsButton() {
+        fsButton.style.display = titleShown && !standalone && !isFullscreen() ? "block" : "none";
       }
-      // iPhone の Safari はページの全画面ができない。ホーム画面に追加すると全画面で開けるので、案内を出す（一度消したら出さない）
-      var iosHint = document.querySelector("#ios-hint");
-      var HINT_KEY = "sumo.iosHintSeen";
-      function showIosHint() {
-        if (standalone || canFullscreen || !/iPhone|iPod/i.test(navigator.userAgent)) return;
-        try { if (localStorage.getItem(HINT_KEY)) return; } catch (e) {}
-        iosHint.style.display = "block";
-        var hide = function () {
-          iosHint.style.opacity = "0";
-          setTimeout(function () { iosHint.style.display = "none"; }, 400);
-          try { localStorage.setItem(HINT_KEY, "1"); } catch (e) {}
-          document.removeEventListener("pointerdown", hide);
-        };
-        document.addEventListener("pointerdown", hide);
-        setTimeout(hide, 10000);
+      window.sumoSetTitle = function (on) { titleShown = !!on; updateFsButton(); };
+      document.addEventListener("fullscreenchange", updateFsButton);
+      document.addEventListener("webkitfullscreenchange", updateFsButton);
+
+      function showFsHelp() {
+        document.querySelector("#fs-help-text").innerHTML = isIOS
+          ? "この ブラウザでは、このまま ぜんがめんに できないよ。<br>"
+            + "きょうゆうメニュー（□に↑の マーク）の<br>「ホーム画面に追加」で アイコンを つくって、<br>そこから ひらくと ぜんがめんで あそべるよ"
+          : "ぜんがめんに できなかったよ。<br>ブラウザの メニューから ぜんがめんに してね";
+        fsHelp.style.display = "flex";
       }
+      // ボタンや案内へのタッチは、ゲームに渡さない
+      [fsButton, fsHelp].forEach(function (el) {
+        ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"].forEach(function (type) {
+          el.addEventListener(type, function (e) { e.stopPropagation(); });
+        });
+      });
+      fsButton.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (!canFullscreen) { showFsHelp(); return; }
+        goFullscreen();
+        setTimeout(function () { if (!isFullscreen()) showFsHelp(); }, 800); // 断られたとき
+      });
+      document.querySelector("#fs-help-close").addEventListener("click", function (e) {
+        e.stopPropagation();
+        fsHelp.style.display = "none";
+        canvas.focus();
+      });
 
       // ゲームは横長（16:9 以上）が前提。ウィンドウがそれより縦長なら、16:9 に保って上下を黒い帯にする
       // （PC の縦長ウィンドウで、画面の端の文字が切れないように。スマホの横向きは画面いっぱい）
@@ -183,9 +204,9 @@
       var buildUrl = "Build";
       var config = {
         arguments: [],
-        dataUrl: buildUrl + "/0a5f6c0546ebd1fc3654f6423803dd4e.data.unityweb",
-        frameworkUrl: buildUrl + "/ea7e388432c55a75de70807f9cc6d15c.framework.js.unityweb",
-        codeUrl: buildUrl + "/ecdb8ea79d529002270b9ebbb0877e9e.wasm.unityweb",
+        dataUrl: buildUrl + "/80d1b79d1064cd0dd2a8d00fd6ac9620.data.unityweb",
+        frameworkUrl: buildUrl + "/5e4e7f6dde3909855681e63ebda3a1a3.framework.js.unityweb",
+        codeUrl: buildUrl + "/2da8fd455460961f29253c1d242e6420.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "Octkey",
         productName: "Sumo",
@@ -196,7 +217,7 @@
       };
 
       var script = document.createElement("script");
-      script.src = buildUrl + "/8154c6371c6ad1822ab15205bbcf71ba.loader.js";
+      script.src = buildUrl + "/2374544a86a79655ffbe5477ca78a58f.loader.js";
       script.onload = function () {
         var fill = document.querySelector("#fill");
         createUnityInstance(canvas, config, function (progress) {
@@ -205,7 +226,6 @@
           window.unityInstance = unityInstance;
           document.querySelector("#loading").remove();
           canvas.focus();
-          showIosHint();
         }).catch(function (message) {
           document.querySelector("#loading-note").textContent = "よみこめませんでした: " + message;
         });
